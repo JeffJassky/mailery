@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.22.1
+
+### Fixed
+
+- The admin UI page failed to load when mailery was installed under a folder whose name starts with a dot.
+
+### Changed
+
+- `bullmq` 6 and `ioredis` 6 are accepted as peer dependencies, next to 5.
+
 ## 0.22.0 — `wait_until`: flow waits anchored to a host date
 
 Additive. No migration; existing flows and runs are unchanged.
