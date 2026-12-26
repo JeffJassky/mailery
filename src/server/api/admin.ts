@@ -129,7 +129,8 @@ export function createAdminRouter(mailer: Mailer, opts: AdminRouterOptions = {})
   // SPA shell — any other route returns index.html so client-side routing
   // doesn't 404 on refresh.
   router.get(/.*/, (_req: Request, res: Response) => {
-    res.sendFile(path.join(spaDir, 'index.html'))
+    // Relative to `root`, or a dot folder anywhere above spaDir (~/.claude, .pnpm) is refused.
+    res.sendFile('index.html', { root: spaDir })
   })
 
   return router
