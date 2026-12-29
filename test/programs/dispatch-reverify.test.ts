@@ -16,6 +16,7 @@ import type { ObjectId } from 'mongodb'
 
 import { tickProgram } from '../../src/testing/index.js'
 import { dispatchSend } from '../../src/server/runner/send.js'
+import { runTick } from '../../src/server/runner/index.js'
 import type { SendHooks, SendOutcome } from '../../src/server/runner/send-hooks.js'
 import { advance, DAY, HOUR, MINUTE, restoreClock } from '../matrix/clock.js'
 import {
@@ -233,6 +234,27 @@ describe('Program re-verify at dispatch', () => {
     P.facts.set(subjectId, { business_type: 'saas' })
     await dispatch(P)
     expect((await programSends(P, subjectId))[0]).toMatchObject({ status: 'cancelled', exitReason: 'ineligible_before_send' })
+  })
+
+  it.each([
+    ['done', { shopify_connected: true }],
+    ['no longer eligible', { business_type: 'saas' }],
+  ])('an action %s before its send leaves → the run wakes and moves on to the next one', async (_why, change) => {
+    startClock()
+    const { subjectId, owners } = await subject(P)
+    const runId = await enter(P, slug, subjectId)
+    await tickProgram(P.H.ctx, slug, subjectId)
+    P.facts.set(subjectId, change)
+    advance(MINUTE)
+    await dispatch(P)
+    const run = (await getRun(P, slug, subjectId))!
+    expect(run.nextTickAt!.getTime()).toBe(Date.now())
+    expect(String(run._id)).toBe(String(runId))
+
+    // The next mailer tick, not the hourly recheck, sends what is due instead.
+    await runTick(P.H.ctx)
+    await dispatch(P)
+    expect(delivered(P, owners).map((m) => m.subject)).toEqual([expect.stringContaining('Connect GA4 1/2')])
   })
 
   it('run aborted between tick and dispatch → cancelled run_inactive', async () => {

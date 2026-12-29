@@ -22,6 +22,7 @@ import type { RunnerContext } from '../index.js'
 import {
   DAY_MS,
   IN_FLIGHT_RECHECK_MS,
+  ACTIVE_STATUSES,
   INLINE_FACTS_MAX_BYTES,
   MIN_ADVANCE_MS,
   factsHash,
@@ -37,7 +38,6 @@ import { gapMs, sunsetStageFor } from './sunset.js'
 import { programSendTime } from './window.js'
 import type { ProgramTickOptions, ProgramTickResult } from './index.js'
 
-const ACTIVE_STATUSES = ['active', 'sunset'] as const
 /** Send statuses that mean the provider accepted the mail. */
 const COUNTABLE = ['sent', 'delivered', 'bounced', 'complained']
 

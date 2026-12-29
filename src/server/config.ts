@@ -573,6 +573,12 @@ export function assertValidContactPolicy(policy: ContactPolicy | undefined): voi
         problems.push('marketing.quietHours start and end must differ')
       }
     }
+    if (m.quietAfterActivity !== undefined) {
+      const q = m.quietAfterActivity
+      if (!positive(q.hours)) problems.push('marketing.quietAfterActivity.hours must be > 0')
+      if (q.maxHoldHours !== undefined && !positive(q.maxHoldHours)) problems.push('marketing.quietAfterActivity.maxHoldHours must be > 0')
+      if (typeof q.lastActiveAt !== 'function') problems.push('marketing.quietAfterActivity.lastActiveAt must be a function')
+    }
     if (m.defaultTimezone !== undefined && !isValidTimeZone(m.defaultTimezone)) {
       problems.push(`marketing.defaultTimezone "${m.defaultTimezone}" is not an IANA zone`)
     }
@@ -669,6 +675,7 @@ export function assertValidFlowWaitUntilRecheckHours(hours: number | undefined):
 
 export const CONTACT_POLICY_DEFAULTS = {
   deferralMaxHours: 72,
+  activityMaxHoldHours: 24,
   sourcePriority: ['transactional', 'flow', 'oneoff', 'broadcast', 'program'] as const,
 }
 

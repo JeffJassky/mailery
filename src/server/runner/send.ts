@@ -320,6 +320,7 @@ export async function dispatchSend(sendId: ObjectId, ctx: RunnerContext): Promis
             : prior?.blackoutEndedAt
               ? { blackoutEndedAt: prior.blackoutEndedAt }
               : {}),
+          ...(decision.activityHeldSince ? { activityHeldSince: decision.activityHeldSince } : {}),
         }
         await ctx.collections.sends.updateOne(
           { _id: send._id },
