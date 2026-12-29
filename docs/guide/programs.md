@@ -140,7 +140,7 @@ An attempt is counted when the provider **accepts** the send, once per tick no m
 
 ## Re-verify at dispatch
 
-Immediately before the provider call, including after a contact-policy deferral, the send's action is re-checked against **fresh** facts. Already satisfied: the send is cancelled (`exitReason: 'satisfied_before_send'`) and the action is marked complete. No longer eligible, or removed from the program: `ineligible_before_send`. Run no longer active, or program disabled: `run_inactive`. A facts adapter that throws fails the send closed: nothing is sent and the queue retries.
+Immediately before the provider call, including after a contact-policy deferral, the send's action is re-checked against **fresh** facts. Already satisfied: the send is cancelled (`exitReason: 'satisfied_before_send'`) and the action is marked complete. No longer eligible, or removed from the program: `ineligible_before_send`. Run no longer active, or program disabled: `run_inactive`. After `satisfied_before_send` and `ineligible_before_send` the run wakes at once and picks what is due instead. A facts adapter that throws fails the send closed: nothing is sent and the queue retries.
 
 ## Holdout
 

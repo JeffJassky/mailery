@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.23.0 — marketing sends wait until people stop working
+
+Additive. No migration; without the new key nothing changes except how soon a Program moves on from a cancelled send.
+
+### Added
+
+- **`contactPolicy.marketing.quietAfterActivity`** `{ hours, maxHoldHours?, lastActiveAt(contact) }`: hold every marketing send while the person is using the host app, until `hours` after their last activity. Activity holds one send for at most `maxHoldHours` (default 24). Deferrals carry the reason `recent_activity`. Guide: [Contact policy](docs/guide/contact-policy.md).
+
+### Changed
+
+- A Program send cancelled at dispatch because its action was done or no longer eligible wakes the run at once, so the next due action is not left waiting for the hourly recheck.
+
 ## 0.22.1
 
 ### Fixed

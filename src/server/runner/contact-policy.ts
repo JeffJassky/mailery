@@ -18,10 +18,12 @@
  *   gap       earliest = lastSentAt + minGapHours
  *   cap       if ≥ count sends in (now − days, now]: earliest = the
  *             count-th most recent sentAt + days
+ *   activity  earliest = lastActiveAt + quietAfterActivity.hours, but never
+ *             later than the moment activity first held this send + maxHoldHours
  *   priority  a pending send to the same address from a strictly higher
  *             priority origin, due at or before now → earliest = now + minGapHours
  *             (or now + 1h when minGapHours is unset)
- *   t         = max(now, gap, cap, priority)
+ *   t         = max(now, gap, cap, activity, priority)
  *   quiet     if t falls inside quiet hours (recipient-local) → t = the end of
  *             that quiet period
  *   expire    if t > queuedAt + deferral.maxHours → drop (policy_expired)
@@ -56,13 +58,23 @@ export interface ContactPolicyInput {
   timezone: string
   /** `sentAt` of earlier marketing sends to this address. Any order. */
   history: Date[]
+  /** When the person was last active in the host app. Unset without `quietAfterActivity`. */
+  lastActiveAt?: Date | null
+  /** `policyDeferral.activityHeldSince` of an earlier deferral of this send. */
+  activityHeldSince?: Date | null
   /** Other marketing sends to this address not yet sent: queued, sending or deferred. */
   pending: Array<{ origin: SendOrigin; dueAt: Date }>
 }
 
 export type ContactPolicyDecision =
   | { action: 'send' }
-  | { action: 'defer'; notBefore: Date; reason: ContactPolicyReason }
+  | {
+      action: 'defer'
+      notBefore: Date
+      reason: ContactPolicyReason
+      /** Set once activity has held this send, whichever rule decided the time. */
+      activityHeldSince?: Date
+    }
   | { action: 'drop'; reason: ContactPolicyReason; wouldBe: Date }
 
 export function decideContactPolicy(input: ContactPolicyInput): ContactPolicyDecision {
@@ -94,6 +106,19 @@ export function decideContactPolicy(input: ContactPolicyInput): ContactPolicyDec
       .filter((ms) => ms > nowMs - span && ms <= nowMs)
       .sort((a, b) => b - a)
     if (inWindow.length >= count) consider(inWindow[count - 1]! + span, 'rolling_cap')
+  }
+
+  // activity — measured from the last activity, up to a limit per send
+  let activityHeldSince = input.activityHeldSince ?? null
+  if (m.quietAfterActivity && input.lastActiveAt) {
+    const { hours, maxHoldHours = CONTACT_POLICY_DEFAULTS.activityMaxHoldHours } = m.quietAfterActivity
+    const quietAt = Math.min(input.lastActiveAt.getTime(), nowMs) + hours * HOUR_MS
+    const held = activityHeldSince ?? now
+    const until = Math.min(quietAt, held.getTime() + maxHoldHours * HOUR_MS)
+    if (until > nowMs) {
+      activityHeldSince = held
+      consider(until, 'recent_activity')
+    }
   }
 
   // priority — a strictly higher-priority origin is due now
@@ -137,7 +162,7 @@ export function decideContactPolicy(input: ContactPolicyInput): ContactPolicyDec
   }
 
   if (st.reason === null) return { action: 'send' }
-  return { action: 'defer', notBefore: new Date(st.t), reason: st.reason }
+  return { action: 'defer', notBefore: new Date(st.t), reason: st.reason, ...(activityHeldSince ? { activityHeldSince } : {}) }
 }
 
 const HOUR_MS = 60 * 60 * 1000
@@ -274,6 +299,8 @@ export async function applyContactPolicy(
     dueAt: r.notBefore ?? r.queuedAt,
   }))
 
+  const lastActiveAt = m.quietAfterActivity ? await m.quietAfterActivity.lastActiveAt(contact) : null
+
   return decideContactPolicy({
     policy,
     now,
@@ -283,6 +310,8 @@ export async function applyContactPolicy(
     queuedAt: send.policyDeferral?.blackoutEndedAt && send.policyDeferral.blackoutEndedAt > send.queuedAt ? send.policyDeferral.blackoutEndedAt : send.queuedAt,
     timezone,
     history,
+    lastActiveAt,
+    activityHeldSince: send.policyDeferral?.activityHeldSince ?? null,
     pending,
   })
 }

@@ -14,6 +14,10 @@ Mailer.init({
       minGapHours: 20,                                  // between any two marketing sends to one address
       maxPerRollingDays: { days: 7, count: 3 },         // at most 3 in any rolling 7 days
       quietHours: { start: '21:00', end: '08:00' },     // recipient-local; start > end spans midnight
+      quietAfterActivity: {                             // not while they are using your app
+        hours: 2,
+        lastActiveAt: (contact) => db.lastActiveAt(contact.externalId),
+      },
       defaultTimezone: 'America/New_York',              // used when nothing better is known
       deferral: { maxHours: 72 },                       // default 72
       blackoutDates: [{ from: '2026-11-26', to: '2026-11-27', label: 'Thanksgiving' }], // inclusive local dates
@@ -39,12 +43,24 @@ For one send, `now` is dispatch time:
 | --- | --- |
 | Gap | last marketing `sentAt` + `minGapHours` |
 | Cap | if `count` or more sends fall in `(now − days, now]`: the `count`-th most recent `sentAt` + `days` |
+| Activity | the person's last activity + `quietAfterActivity.hours`, for at most `maxHoldHours` per send |
 | Priority | if a *strictly higher-priority* origin has a pending send to the same address that is due now: `now + minGapHours` (one hour when `minGapHours` is unset) |
 | Quiet hours | applied last: if that time falls inside quiet hours, the moment the quiet period ends |
 
-The send is allowed at the latest of those. If that is `now`, it goes. Otherwise it is **deferred** to that time, and the reason recorded is the rule that produced it (`min_gap`, `rolling_cap`, `priority`, `quiet_hours`, `blackout`; quiet hours win a tie because they are applied last, and `blackout` is applied after them).
+The send is allowed at the latest of those. If that is `now`, it goes. Otherwise it is **deferred** to that time, and the reason recorded is the rule that produced it (`min_gap`, `rolling_cap`, `recent_activity`, `priority`, `quiet_hours`, `blackout`; quiet hours win a tie because they are applied last, and `blackout` is applied after them).
 
 Quiet hours are computed in the recipient's local time and are DST-correct: a quiet period that spans a clock change still ends at the right local wall-clock time.
+
+## Not while they are working
+
+`quietAfterActivity` keeps a reminder from landing while the person is in your app, perhaps doing the very thing it asks for. At dispatch mailery calls your `lastActiveAt(contact)`; if that was less than `hours` ago the send is deferred to `hours` after it, with the reason `recent_activity`. On re-dispatch the question is asked again, so someone who is still working is left alone until they stop.
+
+- **What counts as activity is yours to decide**: this person's own requests, a teammate's, an assistant acting for them. Return `null` when you do not know; the rule then does nothing.
+- **It cannot block a send for ever.** Activity holds one send for at most `maxHoldHours` in all (default 24), measured from the first time it did (`policyDeferral.activityHeldSince`). After that only the other rules apply.
+- **It is only marketing.** A receipt or a password reset goes at once.
+- A `lastActiveAt` that throws leaves the send to the queue's retry; nothing goes out unchecked.
+
+A Program's own `suppressIfSessionWithinHours` answers a narrower question, once, when the Program chooses; this rule covers flows, broadcasts and one-offs too, and is read right before the send.
 
 ## Which timezone
 

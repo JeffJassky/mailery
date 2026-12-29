@@ -353,6 +353,11 @@ export interface SendDoc {
      * blackout can never use up the budget and cause a drop after release.
      */
     blackoutEndedAt?: Date
+    /**
+     * When the recipient's own activity first held this send. Never moves:
+     * `quietAfterActivity.maxHoldHours` is measured from it.
+     */
+    activityHeldSince?: Date
   } | null
   /** IANA zone the contact policy falls back to when the contact has none (Programs: the `timezone` fact). */
   timezoneHint?: string | null
@@ -371,7 +376,7 @@ export interface ContactLockDoc {
   expiresAt: Date
 }
 
-export type ContactPolicyReason = 'min_gap' | 'rolling_cap' | 'quiet_hours' | 'priority' | 'blackout'
+export type ContactPolicyReason = 'min_gap' | 'rolling_cap' | 'quiet_hours' | 'recent_activity' | 'priority' | 'blackout'
 
 export interface SendProgramInfo {
   slug: string

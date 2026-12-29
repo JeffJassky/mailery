@@ -243,6 +243,21 @@ export interface ContactPolicy {
     maxPerRollingDays?: { days: number; count: number }
     /** Local wall-clock 'HH:mm'. `start > end` spans midnight. */
     quietHours?: { start: string; end: string }
+    /**
+     * Hold a send while the person is using the host app: it waits until
+     * `hours` after `lastActiveAt`, and is judged again then. Activity holds
+     * one send for at most `maxHoldHours` in all (default 24), so something
+     * that never stops, such as an hourly job acting for the user, delays an
+     * email but never blocks it. Unlike a Program's
+     * `suppressIfSessionWithinHours`, this covers every marketing send and is
+     * read at dispatch, not when the send was chosen.
+     */
+    quietAfterActivity?: {
+      hours: number
+      maxHoldHours?: number
+      /** When this person was last active in the host app; null when never, or not known. A throw leaves the send to the queue's retry. */
+      lastActiveAt: (contact: Contact) => Promise<Date | null> | Date | null
+    }
     /** IANA zone used when neither the contact nor the send names one. */
     defaultTimezone?: string
     /**

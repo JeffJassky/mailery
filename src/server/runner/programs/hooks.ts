@@ -11,16 +11,22 @@
 
 import type { ObjectId } from 'mongodb'
 
+import type { SendExitReason } from '../../../shared/enums.js'
 import type { Facts, ProgramDefinition } from '../../../shared/types.js'
 import type { ProgramDecisionDoc, SendDoc } from '../../models/index.js'
 import { SUNSET_ASK_ACTION_ID } from '../../programs/validate.js'
 import type { RunnerContext } from '../index.js'
 import type { SendOriginHooks } from '../send-hooks.js'
-import { DAY_MS, sendIsInFlight } from './common.js'
+import { ACTIVE_STATUSES, DAY_MS, sendIsInFlight, wakeRun } from './common.js'
 import { evaluateProgramPredicate } from './predicate.js'
 import { gapMs, sunsetStageFor } from './sunset.js'
 
-const ACTIVE: Array<'active' | 'sunset'> = ['active', 'sunset']
+/**
+ * The guard found the chosen action done or no longer eligible. The tick
+ * checks the same things on fresh facts, so it cannot choose it again: waking
+ * the run picks what is due instead, without waiting for the next recheck.
+ */
+const NO_LONGER_DUE: Array<SendExitReason | null> = ['satisfied_before_send', 'ineligible_before_send']
 
 /**
  * Facts the guard resolved for a send, kept for the render a moment later so a
@@ -36,7 +42,7 @@ export const programSendHooks: SendOriginHooks = {
     const C = ctx.collections
 
     const run = await C.programRuns.findOne({ _id: info.runId })
-    if (!run || !(ACTIVE as string[]).includes(run.status)) {
+    if (!run || !(ACTIVE_STATUSES as readonly string[]).includes(run.status)) {
       return { verdict: 'cancel', exitReason: 'run_inactive', message: 'program run is no longer active' }
     }
     const program = await C.programs.findOne({ slug: info.slug })
@@ -116,7 +122,7 @@ export const programSendHooks: SendOriginHooks = {
         await setOutcome(ctx, info.decisionId, { status: 'deferred', at: new Date(), notBefore: outcome.notBefore })
         await markPolicySilence(ctx, info.decisionId)
         await ctx.collections.programRuns.updateOne(
-          { _id: info.runId, status: { $in: ACTIVE } },
+          { _id: info.runId, status: { $in: ACTIVE_STATUSES } },
           { $set: { nextTickAt: outcome.notBefore } },
         )
         return
@@ -133,6 +139,7 @@ export const programSendHooks: SendOriginHooks = {
         return
     }
     await clearInFlightIfSettled(ctx, info.runId, info.decisionId)
+    if (outcome.status === 'cancelled' && NO_LONGER_DUE.includes(outcome.exitReason)) await wakeRun(ctx.collections, info.runId)
   },
 }
 
@@ -228,7 +235,7 @@ export async function countAcceptedSend(send: SendDoc, at: Date, ctx: RunnerCont
     const decision = await C.programDecisions.findOne({ _id: info.decisionId }, { projection: { at: 1 } })
     askDue = {
       $and: [
-        { $in: ['$status', ACTIVE] },
+        { $in: ['$status', ACTIVE_STATUSES] },
         { $eq: ['$sunsetStage', 2] },
         { $ne: ['$sunsetAskSent', true] },
         ...(decision
@@ -274,10 +281,10 @@ export async function countAcceptedSend(send: SendDoc, at: Date, ctx: RunnerCont
   await C.sends.updateOne({ _id: send._id }, { $set: { 'program.counted': true } })
   if (!after) return // already counted (another recipient, a replay, or the reconciliation)
 
-  if ((ACTIVE as string[]).includes(after.status) && def) {
+  if ((ACTIVE_STATUSES as readonly string[]).includes(after.status) && def) {
     const attemptsAfter = after.actions?.[info.actionId]?.attempts ?? 0
     await C.programRuns.updateOne(
-      { _id: info.runId, status: { $in: ACTIVE } },
+      { _id: info.runId, status: { $in: ACTIVE_STATUSES } },
       { $set: { nextTickAt: nextTickAfterSend(def, at, action, isAsk ? 0 : attemptsAfter, after.sunsetStage) } },
     )
   }

@@ -40,6 +40,7 @@ import type { CategoryDef, PreferenceState } from '../../shared/types.js'
 import type { SuppressionScope } from '../../shared/enums.js'
 import { PREFERENCES_DEFAULTS } from '../config.js'
 import { resolveProvider } from '../provider-lookup.js'
+import { wakeRun } from '../runner/programs/common.js'
 import { DEFAULT_BOT_UA_RE, isBotUserAgent } from '../runner/predicate.js'
 import { appendPendingUnsub } from '../unsub-journal.js'
 import { attributeUnsubscribeToSend } from '../runner/broadcast-control.js'
@@ -294,11 +295,7 @@ export function createPublicRouter(mailer: Mailer, opts: PublicRouterOptions = {
         const ua = requestUserAgent(req)
         const botRe = mailer.config.botFilter?.userAgentPattern ?? DEFAULT_BOT_UA_RE
         if (!isBotUserAgent(ua, botRe)) {
-          await mailer.collections.programRuns.updateOne(
-            { _id: send.program.runId, status: { $in: ['active', 'sunset'] } },
-            // wakeRequestedAt lets a tick already in progress notice the wake (as for Facts Changed).
-            { $min: { nextTickAt: new Date() }, $set: { wakeRequestedAt: new Date() } },
-          )
+          await wakeRun(mailer.collections, send.program.runId)
         }
       } catch (err) {
         logger.error?.({ err, sendId: sendIdStr }, 'mailery: program wake on click failed')

@@ -6,8 +6,11 @@
 
 import crypto from 'node:crypto'
 
+import type { ObjectId } from 'mongodb'
+
 import type { Facts } from '../../../shared/types.js'
 import type { ProgramArm } from '../../../shared/enums.js'
+import type { Collections } from '../../models/index.js'
 
 /** Event name hosts fire (externalId = subjectId) when facts change. Registered `every-time` when a factsAdapter is set. */
 export const FACTS_CHANGED_EVENT = 'Facts Changed'
@@ -60,6 +63,9 @@ export function factsHash(facts: Facts): string {
 export const DAY_MS = 24 * 60 * 60 * 1000
 export const HOUR_MS = 60 * 60 * 1000
 
+/** Run statuses that can still tick and send. */
+export const ACTIVE_STATUSES = ['active', 'sunset'] as const
+
 /** Scheduler scans re-read this much history; unique indexes make the re-read harmless. */
 export const SCAN_OVERLAP_MS = 30_000
 
@@ -97,4 +103,16 @@ export function timezoneFact(facts: Record<string, unknown>): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Have a run decide again on the next mailer tick instead of at its own
+ * `nextTickAt`. `wakeRequestedAt` lets a tick already in progress notice.
+ */
+export async function wakeRun(collections: Collections, runId: ObjectId): Promise<void> {
+  const now = new Date()
+  await collections.programRuns.updateOne(
+    { _id: runId, status: { $in: ACTIVE_STATUSES } },
+    { $min: { nextTickAt: now }, $set: { wakeRequestedAt: now } },
+  )
 }
