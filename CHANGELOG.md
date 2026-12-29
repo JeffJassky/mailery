@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0 — marketing sends wait until people stop working
 
 Additive. No migration; without the new key nothing changes except how soon a Program moves on from a cancelled send.
 
